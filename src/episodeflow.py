@@ -18,9 +18,11 @@ import sys
 import time
 import urllib.request
 import urllib.error
+
+import tvmaze
 from dataclasses import dataclass, field
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 REPO_URL = "https://github.com/kai39x/EpisodeFlow"
 USER_AGENT = f"EpisodeFlow/{VERSION}"
 
@@ -44,7 +46,7 @@ DATA_DIR = _data_dir()
 # Everything EpisodeFlow keeps in DATA_DIR. "Remove from this PC" deletes exactly these.
 DATA_FILES = ["settings.json", "history.json", "history.json.tmp", "anilist_cache.json", "anilist_cache.json.tmp",
               "episodeflow_error.log"]
-DATA_DIRS = ["window-data", "window"]   # pywebview storage, Edge window profile
+DATA_DIRS = ["window-data", "window", "tvmaze"]   # pywebview storage, Edge window profile
 
 
 def ensure_data_dir() -> str:
@@ -766,8 +768,22 @@ def show_from_folder(folder: str) -> str:
     return s or "Show"
 
 
-def resolve_batch(files: list[str], folder_season: int | None = None, lookup=None) -> list[Result]:
+def resolve_batch(files: list[str], folder_season: int | None = None, lookup=None, *, tv=False) -> list[Result]:
     results = [detect(f) for f in files]
+    if tv:
+        for r in results:
+            text = clean(r.original)
+            token = RANGE_SE.search(text) or next((m for pat in PATTERNS_SE if (m := pat.search(text))), None)
+            if token:
+                parsed = detect(token.group() + ".mkv")
+                for attr in ("season", "episode", "episode_end", "raw_episode", "raw_episode_end",
+                             "special", "season_explicit", "confidence"):
+                    setattr(r, attr, getattr(parsed, attr))
+                reset_notes(r)
+                suffix = re.search(r"( \((?:4K|1440p|1080p|720p|480p|\d{1,2})\))$", os.path.splitext(r.original)[0])
+                if suffix:
+                    r.suffix = suffix.group(1)
+            r.part = None
     if lookup:
         for r in results:
             if not r.season_explicit and r.part and r.part >= 2 and r.episode is not None:
@@ -1196,10 +1212,31 @@ class ShowPlan:
     lookup: "AniListLookup | None"
     ordered: list            # display order, stays the same while you edit
     sizes: dict = field(default_factory=dict)   # file name -> bytes
+    provider: dict = field(default_factory=dict)
+    series: dict | None = None
+    titles: dict = field(default_factory=dict)
 
 
 def _sort_key(r: Result):
     return (r.episode is None, r.special, r.season or 0, r.episode or 0)
+
+
+def folder_key(folder):
+    return os.path.normcase(os.path.abspath(folder))
+
+
+def folder_provider(folder):
+    mappings = load_settings().get("providers", {})
+    key = folder_key(folder)
+    if key not in mappings and (is_specials_folder(folder) or not folder_words(os.path.basename(key))):
+        key = os.path.dirname(key)
+    return mappings.get(key, {"source": "anime"})
+
+
+def set_folder_provider(folder, choice):
+    settings = load_settings()
+    settings.setdefault("providers", {})[folder_key(folder)] = choice
+    save_settings(settings)
 
 
 def analyze(folder: str, only: list[str] | None = None, post=None, use_cache=True, online=True) -> ShowPlan:
@@ -1212,18 +1249,26 @@ def analyze(folder: str, only: list[str] | None = None, post=None, use_cache=Tru
         folder_season = 0
     else:
         folder_season = find_season(clean(os.path.basename(os.path.normpath(folder))) + " ")
-    lookup = AniListLookup(show, videos, post=post, use_cache=use_cache) if (online and videos) else None
-    results = resolve_batch(videos, folder_season, lookup)
+    provider = folder_provider(folder)
+    tv = provider["source"] == "tv"
+    series = tvmaze.catalogue(provider["id"], DATA_DIR, online) if tv else None
+    if tv:
+        show = (series or provider)["name"]
+    lookup = AniListLookup(show, videos, post=post, use_cache=use_cache) if (online and videos and not tv) else None
+    results = resolve_batch(videos, folder_season, lookup, tv=tv)
+    plan = ShowPlan(folder, show, folder_season, all_files, results, lookup, sorted(results, key=_sort_key),
+                    provider=provider, series=series)
+    if series and provider.get("titles"):
+        plan.titles = {(e["season"], e["number"]): e["name"] for e in series["episodes"] if e["name"]}
     # " (1080p)" / " (2)" at the end only means "a copy you kept" when the rest of the name is one
     # EpisodeFlow made. In a download ("[Group] Show - 01 (1080p)") or a Windows copy ("Show - 05 (1)")
     # it's dropped, so the copy shows up as a duplicate instead of being renamed next to the original.
     for r in results:
         if r.suffix and r.episode is not None:
             base = os.path.splitext(r.original)[0][:-len(r.suffix)]
-            if base.lower() != new_base(r, show).lower():
+            if base.lower() != planned_base(plan, r).lower():
                 r.suffix = ""
     mark_conflicts(results)
-    plan = ShowPlan(folder, show, folder_season, all_files, results, lookup, sorted(results, key=_sort_key))
     for f in all_files:
         try:
             plan.sizes[f] = os.path.getsize(os.path.join(folder, f))
@@ -1243,11 +1288,22 @@ def _in_folder(plan: ShowPlan, r: Result, name: str) -> str:
     return os.path.join(season_folder_name(r), name) if organizes(plan) else name
 
 
+def planned_base(plan, r):
+    stem = new_base(r, plan.show)
+    names = [plan.titles.get((r.season, e)) for e in episodes_of(r)]
+    if names and all(names):
+        title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", " + ".join(names))
+        title = " ".join(title.split()).strip(" .")
+        if title:
+            stem += " - " + title
+    return stem
+
+
 def target_name(plan: ShowPlan, r: Result) -> str | None:
     """New name, relative to the show's folder ("Season 01/Show - S01E05.mkv" with season folders on)."""
-    if r.skipped or r.episode is None:
+    if r.skipped or r.episode is None or (plan.provider.get("titles") and not plan.series):
         return None
-    return _in_folder(plan, r, new_base(r, plan.show) + r.suffix + os.path.splitext(r.original)[1])
+    return _in_folder(plan, r, planned_base(plan, r) + r.suffix + os.path.splitext(r.original)[1])
 
 
 def plan_pairs(plan: ShowPlan) -> list[tuple[str, str]]:
@@ -1257,7 +1313,7 @@ def plan_pairs(plan: ShowPlan) -> list[tuple[str, str]]:
         if target and target != r.original:
             pairs.append((r.original, target))
             for sub, suffix in matching_subs(plan.folder, r.original, plan.all_files):
-                pairs.append((sub, _in_folder(plan, r, new_base(r, plan.show) + r.suffix + suffix)))
+                pairs.append((sub, _in_folder(plan, r, planned_base(plan, r) + r.suffix + suffix)))
     return pairs
 
 
@@ -1323,6 +1379,11 @@ def missing_episodes(plan: ShowPlan) -> list[dict]:
     for s in seasons:
         have = sorted({e for r in plan.results
                        if r.season == s and not r.skipped and not r.special for e in episodes_of(r)})
+        if plan.series:
+            view = tvmaze.season_view(plan.series, s, have)
+            if view:
+                out.append(view)
+                continue
         info = plan.lookup.season_info(s) if plan.lookup else None
         if info and max(have) <= info["total"]:
             source, total, parts = "anilist", info["total"], info["parts"]
@@ -1418,7 +1479,7 @@ def print_preview(plan: ShowPlan):
         if r.info:
             print(f"           i {r.info}")
         for sub, suffix in matching_subs(plan.folder, r.original, plan.all_files):
-            print(f"           + subtitle -> {new_base(r, plan.show) + suffix}")
+            print(f"           + subtitle -> {_in_folder(plan, r, planned_base(plan, r) + r.suffix + suffix)}")
     print("=" * 70)
     for m in missing_episodes(plan):
         if m["missing"]:

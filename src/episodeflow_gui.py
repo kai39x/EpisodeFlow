@@ -40,6 +40,7 @@ class Show:
     def __init__(self, sid: int, folder: str, only=None):
         self.id, self.folder, self.only = sid, folder, only
         self.name = os.path.basename(os.path.normpath(folder))
+        self.analysis_lock = threading.Lock()
         self.plan: ef.ShowPlan | None = None
         self.status, self.error = "waiting", ""
 
@@ -87,6 +88,10 @@ class State:
                 self.busy = False
 
     def analyze(self, show: Show):
+        with show.analysis_lock:
+            self._analyze(show)
+
+    def _analyze(self, show: Show):
         with self.lock:
             show.status, show.error = "analyzing", ""
         try:
@@ -169,6 +174,7 @@ def show_detail(s: Show) -> dict:
     base.update({
         "status": ef.plan_status(plan),
         "folder": plan.folder, "anilist": anilist, "rows": rows,
+        "provider": plan.provider, "tv_available": bool(plan.series),
         "seasons": ef.missing_episodes(plan), "specials": specials,
         "counts": {k: sum(1 for r in rows if r["mark"] == k) for k in ("ok", "review", "conflict", "skip", "same")},
         "renames": len(ef.plan_pairs(plan)), "can_undo": ef.can_undo(plan.folder),
@@ -285,7 +291,7 @@ def act(path: str, data: dict):
         return {"ok": True}
     if path == "/api/open_url":
         url = str(data.get("url", ""))
-        if url.startswith(("https://anilist.co", "https://github.com/")) or (ef.REPO_URL and url == ef.REPO_URL):
+        if url.startswith(("https://anilist.co", "https://github.com/", "https://www.tvmaze.com/shows/")) or (ef.REPO_URL and url == ef.REPO_URL):
             webbrowser.open(url)
         return {}
     if path == "/api/open_data":
@@ -307,6 +313,28 @@ def act(path: str, data: dict):
 
     s = STATE.get(data["id"])
     plan = s.plan
+    if path in ("/api/tv_search", "/api/provider"):
+        if not ef._same_folder(s.folder, data["folder"]):
+            raise ef.EFError("err_choose", "Choose a folder first.")
+        if path == "/api/tv_search":
+            try:
+                return {"choices": ef.tvmaze.search(str(data["query"]).strip()[:200])}
+            except (OSError, ValueError):
+                raise ef.EFError("tv_offline", "TVmaze is unavailable. Try again later.")
+        if data["source"] == "tv":
+            if int(data["tv_id"]) < 1:
+                raise ValueError("Invalid TVmaze ID")
+            choice = {"source": "tv", "id": int(data["tv_id"]), "name": str(data["name"])[:200],
+                      "titles": data.get("titles") is True}
+        elif data["source"] == "anime":
+            choice = {"source": "anime"}
+        else:
+            raise ValueError("Unknown source")
+        ef.set_folder_provider(s.folder, choice)
+        for opened in list(STATE.shows):
+            if opened is s or (opened.plan and opened.plan.provider != ef.folder_provider(opened.folder)):
+                STATE.analyze(opened)
+        return {"show": show_detail(s)}
     if path == "/api/edit":
         r = plan.ordered[int(data["row"])]
         if data.get("skip"):

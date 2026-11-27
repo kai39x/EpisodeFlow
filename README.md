@@ -38,6 +38,11 @@
 
 ## Features
 
+### Anime and TV series
+
+Every new folder starts with AniList. For a TV series, switch **Folder type** to **TV series · TVmaze**, then pick the show by its poster, premiere year and channel. EpisodeFlow remembers the choice by folder path. Enable **Add episode titles to file names** to preview names like `Breaking Bad - S01E01 - Pilot.mkv`. TV episode data is cached locally and attributed to [TVmaze](https://www.tvmaze.com/api#licensing) under CC BY-SA.
+
+
 ### Reads the names nobody else can
 Episodes from different groups in one folder? Abbreviations like `RZKHIS2SP2`, `Season 3 - 10`, `4x22`, `Ep.08`, `S01E05v2`, `第05話`, hashes, `(1)` copies, `[4K]`, `FLAC`? EpisodeFlow works out the right season and episode for each file and keeps the **real episode numbers** (episodes 3 to 12 stay 3 to 12). Anything it isn't sure about is marked **Check** so you can look before renaming. Nothing changes until you press **Rename**.
 

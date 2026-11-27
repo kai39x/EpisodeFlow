@@ -146,6 +146,7 @@ Section "Uninstall"
     Delete "$LOCALAPPDATA\${APP}\anilist_cache.json.tmp"
     Delete "$LOCALAPPDATA\${APP}\episodeflow_error.log"
     RMDir /r "$LOCALAPPDATA\${APP}\window-data"
+    RMDir /r "$LOCALAPPDATA\${APP}\tvmaze"
     RMDir /r "$LOCALAPPDATA\${APP}\window"
     RMDir "$LOCALAPPDATA\${APP}"
   keep:

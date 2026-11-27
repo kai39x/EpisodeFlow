@@ -502,6 +502,9 @@ html.theming, html.theming * { transition: background-color .3s, color .3s, bord
   .list-head, .row { grid-template-columns: 1fr; gap: 2px; } .c-arrow, .list-head { display: none; } .pill { justify-self: start; }
   .season { grid-template-columns: 1fr; gap: 6px; }
 }
+.tv-results { display:grid; gap:4px; max-height:48vh; overflow:auto; margin-block:12px; }
+.tv-results button { display:flex; align-items:center; gap:10px; text-align:start; }
+.tv-results img { width:32px; height:46px; object-fit:cover; }
 </style>
 </head>
 <body>
@@ -578,6 +581,10 @@ html.theming, html.theming * { transition: background-color .3s, color .3s, bord
 const pl = (n, one, many) => (n === 1 ? one : many);
 const WORDS = {
   en: {
+    content_kind: "Folder type", anime_source: "Anime · AniList", tv_source: "TV series · TVmaze",
+    choose_tv: "Choose a series", search_tv: "Search TVmaze", tv_titles: "Add episode titles to file names",
+    tv_empty: "No matches. Try another name.", tv_offline: "Could not reach TVmaze. Try again later.",
+    tv_nodata: "Episode data unavailable", tv_credit: "Episode data from TVmaze (CC BY-SA)",
     look_title: "Appearance", look_intro: "Changes right away and stays the next time you open EpisodeFlow.",
     th_system: "Match Windows", th_system_d: "Light or dark, like Windows",
     th_light: "Light", th_light_d: "Bright and clean",
@@ -703,6 +710,10 @@ const WORDS = {
     err_icon_failed: "Couldn't make the icon from the AniList picture.", err_icon_nocover: "AniList has no picture for this show.",
   },
   ar: {
+    content_kind: "نوع المجلد", anime_source: "أنمي · AniList", tv_source: "مسلسل · TVmaze",
+    choose_tv: "اختر المسلسل", search_tv: "ابحث في TVmaze", tv_titles: "أضف عنوان الحلقة إلى اسم الملف",
+    tv_empty: "ما لقينا مسلسل بهالاسم. جرّب اسم ثاني.", tv_offline: "تعذّر الاتصال بـ TVmaze. جرّب بعد شوي.",
+    tv_nodata: "بيانات الحلقات غير متوفرة", tv_credit: "بيانات الحلقات من TVmaze (CC BY-SA)",
     look_title: "المظهر", look_intro: "يتغير على طول، ويبقى نفسه المرة الجاية اللي تفتح فيها البرنامج.",
     th_system: "مثل الويندوز", th_system_d: "فاتح أو داكن، حسب الويندوز",
     th_light: "فاتح", th_light_d: "نظيف ومنوّر",
@@ -969,19 +980,19 @@ function renderTape(d) {
         if (k) cells += `<span class="run-gap">${t("between", { n: run[0] - runs[k - 1][runs[k - 1].length - 1] - 1 })}</span>`;
         for (let e = run[0]; e <= run[run.length - 1]; e++) { cells += cell(s.season, e, have.has(e), flagged.get(`${s.season}-${e}`)); if (!have.has(e)) missing.push(e); }
       });
-      const count = s.source === "anilist" ? `<span>${t(s.airing ? "aired_so_far" : "in_total", { n: s.total })}</span>` : "";
+      const count = s.source !== "folder" ? `<span>${t(s.airing ? "aired_so_far" : "in_total", { n: s.total })}</span>` : "";
       label = `<b>${seasonName(s.season)}</b><span>${t("n_eps", { n: s.have.length })}</span>${count}`;
     } else {
       const ends = []; let acc = 0;
       if (s.parts && s.parts.length > 1) for (const p of s.parts.slice(0, -1)) { acc += p; ends.push(acc); }
       const fresh = new Set(s.new || []);
       for (let e = 1; e <= s.total; e++) {
-        const state = e > (s.aired ?? s.total) ? "soon" : fresh.has(e) ? "new" : "";
+        const state = (s.released ? !s.released.includes(e) : e > (s.aired ?? s.total)) ? "soon" : fresh.has(e) ? "new" : "";
         cells += cell(s.season, e, have.has(e), flagged.get(`${s.season}-${e}`), state);
         if (ends.includes(e)) cells += `<span class="part-gap"></span>`;
       }
       missing = s.missing;
-      const extra = s.source !== "anilist" ? `<span class="src">${t("no_count")}</span>` : (s.airing ? `<span class="src">${t("still_airing")}</span>` : "");
+      const extra = s.source === "folder" ? `<span class="src">${t(d.provider.source === "tv" ? "tv_nodata" : "no_count")}</span>` : (s.airing ? `<span class="src">${t("still_airing")}</span>` : "");
       label = `<b>${seasonName(s.season)}</b><span>${t("have_of", { have: s.have.length, total: s.total })}</span>${extra}`;
     }
     if (s.new && s.new.length) label += `<span class="new-tag">${t("new_eps", { list: ranges(s.new) })}</span>`;
@@ -1060,6 +1071,9 @@ function renderDetail() {
   } else if (d.anilist) {
     match = `<p class="match warn">${d.anilist.status === "offline" ? t("al_offline") : tSafe("al_nomatch", { show: d.name })}</p>`;
   }
+  const tv = d.provider.source === "tv";
+  if (tv) match = `<p class="match"><button class="link" id="tvCredit">${t("tv_credit")}</button>
+    · ${esc(d.provider.name)} ${d.tv_available ? "" : esc(t("tv_nodata"))}</p>`;
   const c = d.counts;
   let summary, button, disabled = false;
   if (c.conflict) { summary = t("sum_conflict", { n: c.conflict }); button = t("btn_conflict", { n: c.conflict }); disabled = true; }
@@ -1071,6 +1085,10 @@ function renderDetail() {
         <h1 class="fn">${esc(d.name)}</h1>
         <p class="folder fn">${esc(d.folder)}</p>
         <p class="size-note">${t("size_line", { size: `<span class="fn">${fmtSize(d.storage.total)}</span>` })}</p>
+        <div class="head-tools"><label>${t("content_kind")} <select id="sourcePick">
+          <option value="anime">${t("anime_source")}</option><option value="tv" ${tv ? "selected" : ""}>${t("tv_source")}</option>
+        </select></label>${tv ? `<button id="tvPick">${t("choose_tv")}</button>
+          <label><input type="checkbox" id="tvTitles" ${d.provider.titles ? "checked" : ""}> ${t("tv_titles")}</label>` : ""}</div>
         ${match}${tools}
       </div></div>
       ${renderTape(d)}
@@ -1086,9 +1104,60 @@ function renderDetail() {
       ${d.can_undo ? `<button class="ghost" id="undoBtn">${t("undo_last")}</button>` : ""}
       <button class="primary" id="applyBtn" ${disabled ? "disabled" : ""}>${button}</button>
     </footer>`;
+  $("#sourcePick").onchange = (e) => {
+    if (e.target.value === "tv") { e.target.value = "anime"; chooseSeries(d); }
+    else setSource(d, {source: "anime"});
+  };
+  if (tv) {
+    $("#tvPick").onclick = () => chooseSeries(d);
+    $("#tvCredit").onclick = () => api("/api/open_url", {url: "https://www.tvmaze.com/shows/" + d.provider.id});
+    $("#tvTitles").onchange = e => setSource(d, {source: "tv", tv_id: d.provider.id, name: d.provider.name, titles: e.target.checked});
+  }
   $("#applyBtn").onclick = applyShow;
   if ($("#undoBtn")) $("#undoBtn").onclick = undoShow;
   if ($("#iconBtn")) $("#iconBtn").onclick = toggleIcon;
+}
+
+async function setSource(d, choice) {
+  const busy = document.createElement("dialog");
+  busy.textContent = t("reading_text");
+  document.body.append(busy); busy.showModal();
+  try {
+    const res = await api("/api/provider", {id: d.id, folder: d.folder, ...choice});
+    if (selected === d.id && view === "show") afterAction(res);
+  } finally { busy.remove(); }
+}
+
+function chooseSeries(d) {
+  const dlg = document.createElement("dialog");
+  dlg.innerHTML = `<h2>${t("choose_tv")}</h2><form><input maxlength="200" aria-label="${t("search_tv")}">
+    <button>${t("search_tv")}</button></form><div class="tv-results"></div><button type="button" class="ghost">${t("cancel")}</button>`;
+  document.body.append(dlg);
+  const input = dlg.querySelector("input"), results = dlg.querySelector(".tv-results");
+  input.value = d.provider.name || d.name.split(" · ")[0];
+  let seq = 0;
+  async function search() {
+    const current = ++seq;
+    results.textContent = t("reading_text");
+    try {
+      const res = await api("/api/tv_search", {id: d.id, folder: d.folder, query: input.value});
+      if (seq !== current || !dlg.open) return;
+      results.textContent = res.error ? t("tv_offline") : res.choices.length ? "" : t("tv_empty");
+      for (const show of res.choices || []) {
+        const b = document.createElement("button");
+        if (show.image && show.image.startsWith("https://")) {
+          const img = new Image(); img.src = show.image; img.alt = ""; b.append(img);
+        }
+        b.append([show.name, show.year, show.channel].filter(Boolean).join(" · "));
+        b.onclick = () => { dlg.close(); setSource(d, {source:"tv", tv_id:show.id, name:show.name, titles:!!d.provider.titles}); };
+        results.append(b);
+      }
+    } catch { if (seq === current) results.textContent = t("tv_offline"); }
+  }
+  dlg.querySelector("form").onsubmit = e => { e.preventDefault(); search(); };
+  dlg.querySelector(".ghost").onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  dlg.showModal(); search();
 }
 
 /* ======================= history ======================= */
