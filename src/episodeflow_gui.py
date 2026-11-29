@@ -299,7 +299,8 @@ def act(path: str, data: dict):
         return {"ok": True}
     if path == "/api/open_url":
         url = str(data.get("url", ""))
-        if url.startswith(("https://anilist.co", "https://github.com/", "https://www.tvmaze.com/shows/")) or (ef.REPO_URL and url == ef.REPO_URL):
+        if (url in (ef.REPO_URL, "https://www.tvmaze.com/") or
+                url.startswith(("https://anilist.co", "https://github.com/", "https://www.tvmaze.com/shows/"))):
             webbrowser.open(url)
         return {}
     if path == "/api/open_data":

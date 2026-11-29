@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.0
 
 - Choose anime (AniList, default) or a TVmaze series per folder. Compare posters, premiere years and channels, track aired episodes, and optionally include episode titles in video and subtitle names. The selected series' poster also appears in the header and can be used as the folder icon.
+- Credit TVmaze alongside AniList in Settings → About and in both READMEs.
 
 ## 1.2.0
 

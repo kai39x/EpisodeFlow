@@ -7,7 +7,7 @@
 <h1 align="center">EpisodeFlow</h1>
 
 <p align="center">
-  Turn messy anime downloads into clean, ordered episodes, so your player always knows what comes next.<br>
+  Organize anime and TV series into clean, ordered episodes so your player knows what comes next.<br>
   <code>[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv</code> → <code>Sousou no Frieren - S02E05.mkv</code>
 </p>
 
@@ -29,12 +29,11 @@
 
 ---
 
-## New in 1.2.0
+## New in 1.3.0
 
-- **New episodes at a glance:** for shows still airing, EpisodeFlow shows which episodes are already out that you don't have yet, and when the next one airs.
-- **Season folders:** optionally moves episodes into `Season 01`, `Season 02` and `Specials`, the layout Plex and Jellyfin expect. Undo puts them back.
-- **Installer:** pick `EpisodeFlow-Setup.exe` (Start menu, uninstall from Windows Settings) or the portable `EpisodeFlow.exe`, as before.
-- Plus fixes for season folders, double episodes (`S01E05-E06`), `v2` files and more. See the [changelog](CHANGELOG.md).
+- **TV series with TVmaze.** Switch a folder to TV series and pick the match by poster, premiere year and channel. The selection is saved for that folder.
+- **Episode guide and folder posters.** See missing episodes and upcoming air dates. Use the show's poster as its Windows folder icon.
+- **Optional episode titles.** Preview names like `Breaking Bad - S01E01 - Pilot.mkv`. Matching subtitles follow the same name.
 
 ## Features
 
@@ -63,8 +62,8 @@ Turn on **Settings → File name format → Also move episodes into season folde
 
 <img src="docs/images/season-folders.png" alt="Episodes going into season folders" width="820">
 
-### The anime poster as the folder icon
-One click (or one click for all folders) and Windows shows each anime folder with its poster.
+### Use the poster as the folder icon
+Set a poster for the current folder or for all matched folders in Windows Explorer.
 
 <img src="docs/images/folder-icons.png" alt="Folders with anime posters as icons" width="820">
 
@@ -120,7 +119,7 @@ Both keep your history and settings in the same place, so you can switch between
 Want to check the download? Each release has a `SHA256SUMS.txt`. Compare it with `certutil -hashfile EpisodeFlow-Setup.exe SHA256` (or `EpisodeFlow.exe`).
 
 **Renaming:**
-1. Drag an anime folder onto the window, click **Choose folder**, or right-click a folder → **Send to → EpisodeFlow**.
+1. Drag an anime or TV series folder onto the window, click **Choose folder**, or right-click a folder → **Send to → EpisodeFlow**.
 2. Check the new names. Click any file to change its season or episode.
 3. Press **Rename**. Changed your mind? Press **Undo**.
 
@@ -143,7 +142,7 @@ No. It only renames them (and moves them into season folders if you turn that on
 <details>
 <summary><b>Does it need the internet?</b></summary>
 
-Only to ask AniList about shows: season and part counts, which episodes are out, and posters for folder icons. Without internet it still renames, counting episodes from the folder, and uses what it saved from AniList earlier.
+AniList and TVmaze provide episode data and posters over the internet. Offline, EpisodeFlow can use saved results and detect episode numbers from local file names.
 </details>
 
 <details>
@@ -193,11 +192,12 @@ Not at the moment: EpisodeFlow is made for Windows (Explorer folder icons, the R
 
 ## Privacy and data
 
-EpisodeFlow runs on your PC. It only goes online to ask AniList about shows (and to download posters when you ask for folder icons). Your history, settings and the saved AniList info are kept in `%LOCALAPPDATA%\EpisodeFlow`. **Settings → Open data folder** takes you there.
+EpisodeFlow runs on your PC. It sends show search terms to AniList or TVmaze when looking up metadata and fetches posters from their image servers. History, settings and cached results are stored in `%LOCALAPPDATA%\EpisodeFlow`. Open it from **Settings → Open data folder**.
 
 ## Credits
 
-Anime data and posters come from [AniList](https://anilist.co). EpisodeFlow is not affiliated with AniList. It uses AniList's public API politely: requests are spaced out and results are kept for a few days, so opening the same folders again doesn't ask AniList again.
+- Anime data and posters come from [AniList](https://anilist.co).
+- TV series data and posters come from [TVmaze](https://www.tvmaze.com/). The TVmaze API data is used under [CC BY-SA](https://www.tvmaze.com/api#licensing). The series view links to the matching TVmaze page.
 
 ## Build from source
 

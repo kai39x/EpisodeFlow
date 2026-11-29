@@ -608,6 +608,7 @@ const WORDS = {
     banner_text: "Then you can open any anime folder with a right-click. You can change this later in Settings.",
     banner_yes: "Add shortcuts", banner_no: "Not now",
     about_title: "About", about_version: (v) => `EpisodeFlow ${v.v}`,
+    about_tv_credits: "TV series data and posters come from TVmaze under CC BY-SA.",
     about_credits: "Anime data and posters come from AniList. EpisodeFlow is not affiliated with AniList.",
     about_repo: "Project page on GitHub",
     rm_title: "Remove EpisodeFlow", rm_text_portable: "Removes the shortcuts, your history and settings, and EpisodeFlow.exe itself. Your anime files are never touched, and poster folder icons you set stay (remove them from each show first if you don't want them).",
@@ -737,6 +738,7 @@ const WORDS = {
     banner_text: "كذا تقدر تفتح أي مجلد أنمي بكليك يمين. وتقدر تغيّرها بعدين من الإعدادات.",
     banner_yes: "أضف الاختصارات", banner_no: "مو الحين",
     about_title: "عن البرنامج", about_version: (v) => `EpisodeFlow ${v.v}`,
+    about_tv_credits: "بيانات المسلسلات والبوسترات من TVmaze بترخيص CC BY-SA.",
     about_credits: "بيانات الأنمي والبوسترات من AniList. وEpisodeFlow ما له علاقة رسمية بـ AniList.",
     about_repo: "صفحة المشروع على GitHub",
     rm_title: "إزالة EpisodeFlow", rm_text_portable: "يشيل الاختصارات، وسجلك وإعداداتك، وملف EpisodeFlow.exe نفسه. ملفات الأنمي ما تنلمس أبداً، وأيقونات البوستر اللي حطيتها للمجلدات تبقى (شيلها من كل أنمي قبل لو ما تبيها).",
@@ -1274,6 +1276,7 @@ async function showSettings() {
     <section class="set-block"><h2>${t("about_title")}</h2>
       <p class="credits fn" style="display:block">${esc(t("about_version", { v: s.version }))}</p>
       <p class="credits">${t("about_credits")} <a class="link" data-url="https://anilist.co">anilist.co</a></p>
+      <p class="credits">${t("about_tv_credits")} <button type="button" class="link source-link" data-url="https://www.tvmaze.com/">tvmaze.com</button></p>
       ${s.repo ? `<p class="credits"><a class="link" data-url="${esc(s.repo)}">${t("about_repo")}</a></p>` : ""}
     </section>
     <section class="set-block"><h2>${t("rm_title")}</h2>
