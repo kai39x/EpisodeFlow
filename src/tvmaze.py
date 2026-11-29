@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 
 def fetch(path):
@@ -29,8 +29,18 @@ def search(query):
         show = row["show"]
         channel = show.get("network") or show.get("webChannel") or {}
         matches.append({"id": show["id"], "name": show["name"], "year": (show.get("premiered") or "")[:4],
-                        "channel": channel.get("name", ""), "image": (show.get("image") or {}).get("medium")})
+                        "channel": channel.get("name", ""), "image": poster_url(show.get("image"))})
     return matches
+
+
+def poster_url(image):
+    """Accept only image links from TVmaze's HTTPS CDN."""
+    url = (image or {}).get("medium")
+    if isinstance(url, str):
+        parsed = urlsplit(url)
+        if parsed.scheme == "https" and parsed.netloc == "static.tvmaze.com":
+            return url
+    return None
 
 
 def catalogue(show_id, directory, online=True):
@@ -39,7 +49,8 @@ def catalogue(show_id, directory, online=True):
     saved = None
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        if not online or time.time() - path.stat().st_mtime < 3600:
+        # Old caches have episode data only. Refresh once to discover the poster.
+        if not online or ("poster" in saved and time.time() - path.stat().st_mtime < 3600):
             return saved
     except (OSError, ValueError):
         pass
@@ -47,7 +58,8 @@ def catalogue(show_id, directory, online=True):
         return saved
     try:
         show = fetch(f"/shows/{int(show_id)}?embed=episodes")
-        data = {"name": show["name"], "status": show.get("status"), "episodes": [
+        data = {"name": show["name"], "status": show.get("status"),
+                "poster": poster_url(show.get("image")), "episodes": [
             {k: e.get(k) for k in ("season", "number", "name", "airstamp")}
             for e in show["_embedded"]["episodes"] if e.get("number") and e.get("season")]}
     except (OSError, ValueError, KeyError):

@@ -157,6 +157,14 @@ def row_view(plan: ef.ShowPlan, i: int, r: ef.Result) -> dict:
             "part": r.part, "special": r.special, "subs": subs, "suffix": r.suffix}
 
 
+def show_cover(plan: ef.ShowPlan | None) -> str | None:
+    if plan is None:
+        return None
+    if plan.series:
+        return plan.series.get("poster")
+    return plan.lookup.cover() if plan.lookup and plan.lookup._done else None
+
+
 def show_detail(s: Show) -> dict:
     base = show_summary(s)
     plan = s.plan
@@ -167,14 +175,14 @@ def show_detail(s: Show) -> dict:
     lookup = plan.lookup
     anilist = None
     if lookup and lookup._done:
-        anilist = {"status": lookup.status_key, "matched": bool(lookup.labels), "cover": lookup.cover(),
+        anilist = {"status": lookup.status_key, "matched": bool(lookup.labels),
                    "chain": [{"season": e["season"], "part": e["part"], "episodes": e["episodes"],
                               "aired": e.get("aired"), "title": e["title"]} for e in (lookup.labels or [])]}
     specials = sorted(r.episode for r in plan.results if r.special and r.episode and not r.skipped)
     base.update({
         "status": ef.plan_status(plan),
         "folder": plan.folder, "anilist": anilist, "rows": rows,
-        "provider": plan.provider, "tv_available": bool(plan.series),
+        "provider": plan.provider, "tv_available": bool(plan.series), "cover": show_cover(plan),
         "seasons": ef.missing_episodes(plan), "specials": specials,
         "counts": {k: sum(1 for r in rows if r["mark"] == k) for k in ("ok", "review", "conflict", "skip", "same")},
         "renames": len(ef.plan_pairs(plan)), "can_undo": ef.can_undo(plan.folder),
@@ -363,7 +371,7 @@ def act(path: str, data: dict):
         import base64
         pngs = {int(k): base64.b64decode(v) for k, v in (data.get("pngs") or {}).items()}
         if not pngs or not all(p[:8] == b"\x89PNG\r\n\x1a\n" for p in pngs.values()):
-            raise ef.EFError("err_icon_failed", "Couldn't make the icon from the AniList picture.")
+            raise ef.EFError("err_icon_failed", "Couldn't make the icon from the poster.")
         try:
             # in "all folders" mode Explorer is refreshed once at the end instead of after every icon
             set_folder_icon(plan.folder, pngs, refresh=not data.get("batch"))
@@ -488,7 +496,7 @@ def _close_soon():
 
 
 # ======================================================================
-# Folder icon (AniList cover -> EpisodeFlow.ico + desktop.ini)
+# Folder icon (show cover -> EpisodeFlow.ico + desktop.ini)
 # The window shrinks the picture to 256/48/32/16 px PNGs; here we only write files.
 # ======================================================================
 ICON_PREFIX = "EpisodeFlow"   # icon files: EpisodeFlow-<time>.ico (a new name each time beats Explorer's icon cache)
@@ -511,7 +519,7 @@ def download_cover(url: str) -> tuple[bytes, str]:
             if attempt == 0:
                 time.sleep(1)
     log_note(f"cover download failed for {url}: {last!r}")
-    raise ef.EFError("err_icon_download", "Couldn't download the picture from AniList.")
+    raise ef.EFError("err_icon_download", "Couldn't download the poster.")
 
 
 def make_ico(pngs: dict[int, bytes]) -> bytes:
@@ -742,9 +750,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/cover":
                 with STATE.lock:
                     s = STATE.get(parse_qs(url.query)["id"][0])
-                cover = s.plan.lookup.cover() if s.plan and s.plan.lookup else None
+                cover = show_cover(s.plan)
                 if not cover:
-                    raise ef.EFError("err_icon_nocover", "AniList has no picture for this show.")
+                    raise ef.EFError("err_icon_nocover", "No poster is available for this show.")
                 data, ctype = download_cover(cover)
                 return self._send(200, data, ctype)
             if url.path == "/api/show":
